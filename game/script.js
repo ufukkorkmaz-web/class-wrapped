@@ -38,10 +38,11 @@ const LEVELS=[
  {name:'MEDIUM',flakes:45,snowRate:2,  snowMax:800, maxW:1500,glow:.4,fx:.6,embers:1,fireGap:30,flames:true, ring:5,confetti:60, tracks:true},
  {name:'LIGHT', flakes:18,snowRate:.8, snowMax:300, maxW:1100,glow:0,fx:.35,embers:0,fireGap:45,flames:false,ring:3,confetti:35, tracks:false},
 ];
-let level=(()=>{                      // first guess from the specs; frame rate has the final say
+const startLevel=(()=>{                      // first guess from the specs; frame rate has the final say
   const cores=navigator.hardwareConcurrency||8,mem=navigator.deviceMemory||8;
   return cores<=2||mem<=2?2:cores<=4||mem<=4?1:0;
 })();
+let level=startLevel;
 let Q=LEVELS[level],perfTime=0,perfFrames=0,perfSlow=0,perfWait=2,autoPerf=true;
 function setLevel(n){
   level=n;Q=LEVELS[n];
@@ -59,8 +60,17 @@ function watchSpeed(ms){               // ms = time since the previous frame
 }
 addEventListener('keydown',e=>{        // press Q to choose a level by hand
   if(e.key.toLowerCase()!=='q'||e.repeat||e.ctrlKey||e.metaKey||editingNames||['INPUT','TEXTAREA'].includes(e.target?.tagName))return;
-  autoPerf=false;setLevel((level+1)%3);notice('Graphics: '+Q.name);
+  nextGraphics();
 });
+function nextGraphics(){               // Auto -> Full -> Medium -> Light -> Auto
+  const choice=autoPerf?0:level===2?-1:level+1;
+  autoPerf=choice<0;perfTime=perfFrames=perfSlow=0;perfWait=2;
+  setLevel(autoPerf?startLevel:choice);
+  const label='Graphics: '+(autoPerf?'AUTO':Q.name),b=document.getElementById('gfx');
+  b.title=label;b.setAttribute('aria-label',label);
+  document.getElementById('gfxTag').textContent=autoPerf?'A':Q.name[0];   // A, F, M or L
+  notice(label);
+}
 let GAP=112,slip=false;
 let GC=300;                                   // where the middle of the gate is (300 = centre)
 const GLIDE=1.3,HOLD=1.4;                     // seconds to slide / seconds to stay still
@@ -634,6 +644,7 @@ addEventListener('keydown',e=>{if(editingNames&&e.key==='Escape'){e.preventDefau
 addEventListener('resize',()=>{fitNames();if(!victory.hidden)resizeConfetti()});
 tap('full',fullScreen);
 tap('blackoutPreview',previewBlackout);
+tap('gfx',()=>{if(!editingNames)nextGraphics()});
 tap('swapMode',()=>{if(editingNames)return;setNextPlayer(!nextPlayerOn);notice('Next Player: '+(nextPlayerOn?'ON':'OFF'))});
 addEventListener('keydown',e=>{if(!editingNames&&!['INPUT','TEXTAREA'].includes(e.target?.tagName)&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==='b')previewBlackout()});
 
