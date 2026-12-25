@@ -305,7 +305,7 @@ function siren(){
 }
 function startEvent(e){
   if(!e){if(!bag.length){bag=shuffle([...EVENTS]);if(bag[bag.length-1]===lastEvent)bag.unshift(bag.pop())}e=bag.pop()}
-  event=lastEvent=e;eventLeft=LASTS;slip=!!e.slip;setGap(e.gap);if(!e.space)siren();
+  event=lastEvent=e;eventLeft=e.lasts||LASTS;slip=!!e.slip;setGap(e.gap);if(!e.space)siren();
   moving=!!e.move;hold=.6;gateSide=Math.random()<.5?1:-1;
   if(e.blackout)blackoutSound(true);
 }
@@ -319,13 +319,13 @@ function events(dt){
   const box=document.getElementById('alert');
   if(!event){nextEvent-=dt;if(nextEvent<=0)startEvent();return}
   eventLeft-=dt;if(eventLeft<=0){endEvent();beep(520,.2,.3);return}
-  box.hidden=false;box.classList.toggle('big',eventLeft>LASTS-2);
-  const icon=event.icon||'🚨',text=icon+' '+event.name+' '+icon+'|'+(eventLeft>LASTS-2?event.tip:Math.ceil(eventLeft)+' s');
+  box.hidden=false;box.classList.toggle('big',eventLeft>(event.lasts||LASTS)-2);
+  const icon=event.icon||'🚨',text=icon+' '+event.name+' '+icon+'|'+(eventLeft>(event.lasts||LASTS)-2?event.tip:Math.ceil(eventLeft)+' s');
   if(box.dataset.v!==text){box.dataset.v=text;const[a,b]=text.split('|');box.replaceChildren();el('b',a,box);el('span',b,box)}
 }
 
 /* ---------- secret: tap the planet in the logo 5 times ---------- */
-const SPACE={name:'SPACE MODE',tip:'You found the secret!',gap:112,slip:true,space:true,icon:'🪐'};
+const SPACE={name:'SPACE MODE',tip:'You found the secret!',gap:112,slip:true,space:true,icon:'🪐',lasts:30};
 let planetTaps=[],eggUsed=false;
 const stars=Array.from({length:110},(_,i)=>({x:16+Math.random()*968,y:16+Math.random()*568,r:.6+Math.random()*1.9,a:i}));
 cv.addEventListener('pointerdown',e=>{
