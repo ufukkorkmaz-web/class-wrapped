@@ -1,4 +1,3 @@
-
 /* ===== QUESTIONS: [question, correct answer, wrong, wrong, wrong] ===== */
 const QUESTIONS=[
  ["I haven't been able to _____. I think I forgot my password.", "log in", "log out", "sign up", "delete"],
@@ -129,9 +128,10 @@ function openNames(){
  for(const id of ['bar','stage','powers','victory'])byId(id).inert=true;
  for(const h of holds.values()){h.p.held=false;h.p.spinReady=0}holds.clear();
  for(let s=0;s<2;s++)byId('editName'+s).value=COL[s].n;
+ byId('editSwap').checked=nextPlayerOn;
  byId('renameOverlay').hidden=false;byId('editName0').focus();byId('editName0').select();
 }
-function closeNames(save){if(save)applyNames('editName');editingNames=false;byId('renameOverlay').hidden=true;for(const id of ['bar','stage','powers'])byId(id).inert=false;victory.inert=false;if(previousFocus?.focus)previousFocus.focus();}
+function closeNames(save){if(save){applyNames('editName');setNextPlayer(byId('editSwap').checked)}editingNames=false;byId('renameOverlay').hidden=true;for(const id of ['bar','stage','powers'])byId(id).inert=false;victory.inert=false;if(previousFocus?.focus)previousFocus.focus();}
 function resizeConfetti(){const d=Math.min(2-level*.5,devicePixelRatio||1);confettiCanvas.width=Math.round(innerWidth*d);confettiCanvas.height=Math.round(innerHeight*d);cg.setTransform(d,0,0,d,0,0)}
 function cannon(){
  const colors=[COL[winner].c,COL[winner].l,'#ffdc62','#ffffff','#51e4c1','#be9dff'];
@@ -161,6 +161,7 @@ function celebrate(dt){
 
 /* ---------- questions ---------- */
 let team=[];
+let nextPlayerOn=false;      // the "Next Player" toggle, off until switched on
 const panel=s=>document.getElementById('p'+s);
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
 function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
@@ -229,10 +230,38 @@ function quiz(dt){
     if(t.reveal>0){t.reveal-=dt;if(t.reveal<=0){if(t.right){t.shots=SHOTS;panel(s).hidden=true}else freeze(s)}continue}
     if(t.shots>0)continue;
     if(t.q)continue;
+    if(t.swap==='shown'&&t.ready>0){countDown(s,dt);continue}
     if(t.frozen>0){t.frozen-=dt;
       if(t.frozen<=0){t.frozen=0;t.melt=1.65;ask(s)}continue}
-    t.delay-=dt;if(t.delay<=0)ask(s);
+    t.delay-=dt;if(t.delay>0)continue;
+    if(!t.swap)ask(s);
+    else if(t.swap!=='shown'){t.swap='shown';nextPlayer(s)}
   }
+}
+function nextPlayer(s){        // shown after a set of shots, before the next question
+  const t=team[s],body=card(s);
+  el('h2','🔁 Next Player!',body);
+  el('p','Pass it on. Get ready!',body).className='pass';
+  const btn=el('button','',body);btn.className='ready-btn counting';t.ready=READY_SECONDS;beep(520,.2,.12);   // the countdown starts by itself
+  el('span',"I'M READY",btn);const dial=el('i','',btn);dial.className='dial';el('b',READY_SECONDS,dial);
+  const go=e=>{
+    e.preventDefault();if(editingNames||count>0||winner>=0||!t.swap)return;
+    t.ready=0;t.swap=false;ask(s);            // tapping skips the rest of the countdown
+  };
+  btn.onpointerdown=go;btn.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')go(e)};
+}
+const READY_SECONDS=3;
+function countDown(s,dt){     // runs on game time, so it pauses with the game
+  const t=team[s],before=Math.ceil(t.ready);
+  t.ready-=dt;
+  if(t.ready<=0){t.ready=0;t.swap=false;beep(880,.25,.2);ask(s);return}
+  const dial=panel(s).querySelector('.dial'),left=Math.ceil(t.ready);
+  dial.style.setProperty('--p',t.ready/READY_SECONDS*100+'%');
+  if(left!==before){dial.firstChild.textContent=left;beep(520,.2,.12)}
+}
+function setNextPlayer(on){
+  nextPlayerOn=on;byId('introSwap').checked=byId('editSwap').checked=on;
+  if(!on)team.forEach((t,s)=>{if(t.swap==='shown')ask(s);t.swap=false});   // skip any prompt on screen
 }
 function hidePanels(){panel(0).hidden=panel(1).hidden=true}
 
@@ -336,7 +365,7 @@ const GOLD_POWERS=[
   {name:'🎯 SET-UP',tip:'One of your pucks moves in front of the gate!',use:s=>{
     const p=pucks.find(q=>!q.gold&&!q.held&&sideOf(q)===s);if(p)Object.assign(p,{x:GC,y:s?MID+140:MID-140,vx:0,vy:0,fly:0,px:undefined,trail:[]})}},
   {name:'⚡ RAPID FIRE',tip:'4 seconds of free shooting!',use:s=>{
-    Object.assign(team[s],{rapid:4,shots:Math.max(team[s].shots,1),free:false,q:null,frozen:0,melt:0,reveal:0});panel(s).hidden=true}},
+    Object.assign(team[s],{swap:false,rapid:4,shots:Math.max(team[s].shots,1),free:false,q:null,frozen:0,melt:0,reveal:0});panel(s).hidden=true}},
   {name:'🛡️ GATE SHIELD',tip:"Rivals can't get through for 3 seconds!",use:s=>team[s].shield=3},
   {name:'🐌 HEAVY PUCKS',tip:"The rivals' shots are a bit slower for 6 seconds!",use:s=>team[1-s].heavy=6},
 ];
@@ -426,7 +455,7 @@ function scoreboard(){             // clock, round and what each team is doing
   led('clock',String(Math.floor(t/60)%100).padStart(2,'0')+':'+String(t%60).padStart(2,'0'));
   document.getElementById('round').textContent=round;
   team.forEach((m,s)=>{
-    const msg=winner>=0?(winner===s?'WINNER':''):count>0?'GET READY':m.iced>0?'ICED '+Math.ceil(m.iced):m.shots?(m.free?'FREE SHOT':'SHOTS '+m.shots):m.frozen>0?'FROZEN '+Math.ceil(m.frozen):'QUESTION';
+    const msg=winner>=0?(winner===s?'WINNER':''):count>0?'GET READY':m.iced>0?'ICED '+Math.ceil(m.iced):m.shots?(m.free?'FREE SHOT':'SHOTS '+m.shots):m.frozen>0?'FROZEN '+Math.ceil(m.frozen):m.swap==='shown'?'NEXT PLAYER':'QUESTION';
     const e=document.getElementById('st'+s);if(e.textContent!==msg)e.textContent=msg;
   });
 }
@@ -490,7 +519,7 @@ function launchVector(h){
 function release(h){
   const p=h.p,t=team[h.s],v=t.shots>0?launchVector(h):null;p.held=false;p.spinReady=0;
   if(v&&t.heavy>0){v.x*=.75;v.y*=.75}
-  if(v&&!(t.rapid>0)&&--t.shots===0){t.delay=.9;t.laser=false;t.free=false}
+  if(v&&!(t.rapid>0)&&--t.shots===0){t.swap=nextPlayerOn&&!t.free;t.delay=.9;t.laser=false;t.free=false}
   if(v){p.spinSign=h.spin||0;p.spinLeft=h.spin?SPIN_DISTANCE:0;p.fireUntil=h.spin?performance.now()+2000:0;p.fireSample=0;p.firePrev=null;p.vx=v.x;p.vy=v.y;p.fly=.3;beep(150,.3,.15,'sawtooth')}
 }
 cv.addEventListener('pointerdown',e=>{
@@ -533,11 +562,11 @@ let entering=false,dropStart=0;
 function enterGame(){
   if(entering)return;entering=true;
   const intro=byId('intro');
-  applyNames('introName');document.activeElement?.blur();reset();
+  applyNames('introName');setNextPlayer(byId('introSwap').checked);document.activeElement?.blur();reset();
   if(reducedMotion.matches){intro.hidden=true;started=true;return}
   const soft='cubic-bezier(.45,0,.2,1)',land='cubic-bezier(.2,.9,.25,1)';
   intro.classList.remove('arrive');
-  intro.querySelectorAll('h1,.sub,.name-fields,.step,.warn,#start').forEach((e,i)=>e.animate(
+  intro.querySelectorAll('h1,.sub,.name-fields,.swap-toggle,.step,.warn,#start').forEach((e,i)=>e.animate(
     [{opacity:1,translate:'0 0',scale:1},{opacity:0,translate:'0 -36px',scale:.95}],{duration:380,delay:i*38,easing:'ease-in',fill:'forwards'}));
   byId('introSnow').animate([{scale:1},{scale:1.12}],{duration:1000,delay:300,easing:soft,fill:'forwards'});
   intro.animate([{opacity:1},{opacity:0}],{duration:900,delay:420,easing:soft,fill:'forwards'}).onfinish=()=>intro.hidden=true;
