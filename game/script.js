@@ -261,6 +261,7 @@ function countDown(s,dt){     // runs on game time, so it pauses with the game
 }
 function setNextPlayer(on){
   nextPlayerOn=on;byId('introSwap').checked=byId('editSwap').checked=on;
+  const b=byId('swapMode');b.setAttribute('aria-pressed',on);b.title='Next Player mode ('+(on?'on':'off')+')';
   if(!on)team.forEach((t,s)=>{if(t.swap==='shown')ask(s);t.swap=false});   // skip any prompt on screen
 }
 function hidePanels(){panel(0).hidden=panel(1).hidden=true}
@@ -350,13 +351,56 @@ function drawSpace(){                                // night sky over the ice, 
   g.strokeStyle=q;g.lineWidth=6;g.lineCap='round';g.beginPath();g.moveTo(x-150,y-30);g.lineTo(x,y);g.stroke();circle(x,y,6,'#fff');
   g.restore();
 }
-function drawRings(){                                // every puck becomes a little planet
-  g.save();g.lineWidth=5;
-  for(const p of pucks){
-    g.strokeStyle=p.s?'#9eeaff':'#ffd27a';
-    g.beginPath();g.ellipse(p.y,W-p.x-(p.held?5:0),PR*1.55,PR*.45,-.35,-.25,Math.PI+.25);g.stroke();
+/* In space mode every puck becomes a ringed planet: red, blue or gold, painted once. */
+const planets=[],TILT=-.36,FLAT=.34,PLANET_HALF=PR*2;
+const PLANET_LOOK=[
+  {glow:'255,70,100', base:['#ffd0b8','#ff4f66','#a30f3a'],band:['#ffb199','#c4163f','#ff7a7a','#8d0830'],ring:['#ffd9c2','#ff8f86','#fff0e2']},
+  {glow:'70,190,255', base:['#d9fbff','#22a9f2','#0a4f9e'],band:['#a8ecff','#0b6fc4','#64d2ff','#06438a'],ring:['#c8f4ff','#6cc6f5','#f0fdff']},
+  {glow:'255,200,40', base:['#fff6c4','#f5b820','#9a5b00'],band:['#ffe48a','#c47f00','#ffd34d','#8a5200'],ring:['#fff0b0','#e9b949','#fffbe6']},
+];
+function planetRing(c,look,from,to){             // half of the ring system: back or front
+  c.save();c.rotate(TILT);c.scale(1,FLAT);
+  for(const[r,w,col,a]of[[1.23,.13,0,.6],[1.4,.17,1,.95],[1.6,.1,2,.9],[1.72,.035,0,.55]]){
+    c.globalAlpha=a;c.strokeStyle=look.ring[col];c.lineWidth=PR*w;c.beginPath();c.arc(0,0,PR*r,from,to);c.stroke();
   }
-  g.restore();
+  c.restore();
+}
+function buildPlanets(){
+  PLANET_LOOK.forEach((look,i)=>{
+    const a=planets[i]=document.createElement('canvas');a.width=a.height=PLANET_HALF*2*S;
+    const c=a.getContext('2d'),R0=PR*.94,r=rnd(411+i*53);c.setTransform(S,0,0,S,PLANET_HALF*S,PLANET_HALF*S);
+    let q=c.createRadialGradient(0,0,R0*.8,0,0,PLANET_HALF);                  // atmosphere glow
+    q.addColorStop(0,`rgba(${look.glow},.65)`);q.addColorStop(.35,`rgba(${look.glow},.2)`);q.addColorStop(1,`rgba(${look.glow},0)`);
+    c.fillStyle=q;c.fillRect(-PLANET_HALF,-PLANET_HALF,PLANET_HALF*2,PLANET_HALF*2);
+    planetRing(c,look,Math.PI,Math.PI*2);
+    c.save();c.beginPath();c.arc(0,0,R0,0,7);c.clip();
+    q=c.createLinearGradient(0,-R0,0,R0);look.base.forEach((col,k)=>q.addColorStop(k/2,col));c.fillStyle=q;c.fillRect(-R0,-R0,R0*2,R0*2);
+    c.rotate(TILT);                                                         // cloud bands follow the ring's tilt
+    for(let y=-R0,k=0;y<R0;k++){
+      const h=3+r()*7,sag=R0*.22;
+      c.globalAlpha=.3+r()*.45;c.strokeStyle=look.band[k%4];c.lineWidth=h;
+      c.beginPath();c.moveTo(-R0*1.1,y);c.bezierCurveTo(-R0*.4,y+sag+r()*3,R0*.4,y+sag-r()*3,R0*1.1,y);c.stroke();
+      y+=h*.95;
+    }
+    c.globalAlpha=.85;c.fillStyle=look.band[1];c.beginPath();c.ellipse(R0*.28,R0*.42,R0*.24,R0*.13,0,0,7);c.fill();   // storm
+    c.fillStyle=look.band[0];c.beginPath();c.ellipse(R0*.28,R0*.42,R0*.11,R0*.055,0,0,7);c.fill();
+    c.globalAlpha=.35;c.strokeStyle='#160a2c';c.lineWidth=PR*.16;c.beginPath();c.ellipse(0,R0*.08,R0*1.35,R0*1.35*FLAT,0,0,Math.PI);c.stroke();   // ring's shadow
+    c.restore();
+    q=c.createRadialGradient(-R0*.45,-R0*.5,R0*.1,-R0*.15,-R0*.2,R0*1.5);     // light from the top left, night side bottom right
+    q.addColorStop(0,'rgba(255,255,255,.55)');q.addColorStop(.3,'rgba(255,255,255,0)');q.addColorStop(.6,'rgba(15,5,45,.2)');q.addColorStop(1,'rgba(10,3,35,.85)');
+    c.fillStyle=q;c.beginPath();c.arc(0,0,R0,0,7);c.fill();
+    c.strokeStyle=`rgba(${look.glow},.9)`;c.lineWidth=1.5;c.beginPath();c.arc(0,0,R0-.7,0,7);c.stroke();
+    planetRing(c,look,0,Math.PI);
+    c.fillStyle='rgba(255,255,255,.8)';c.beginPath();c.ellipse(-R0*.4,-R0*.55,R0*.17,R0*.09,-.6,0,7);c.fill();
+  });
+}
+function drawPlanet(p,x,y,k){                     // the sprite plus a little moon in orbit
+  const i=p.gold?2:p.s,a=performance.now()/650+pucks.indexOf(p)*1.7;
+  const mx=Math.cos(a)*PR*1.9,my=Math.sin(a)*PR*1.9*FLAT;
+  const moon=()=>circle(x+(mx*Math.cos(TILT)-my*Math.sin(TILT))*k,y+(mx*Math.sin(TILT)+my*Math.cos(TILT))*k,PR*.13*k,PLANET_LOOK[i].ring[2],`rgba(${PLANET_LOOK[i].glow},.6)`,3);
+  if(my<0)moon();
+  g.drawImage(planets[i],x-PLANET_HALF*k,y-PLANET_HALF*k,PLANET_HALF*2*k,PLANET_HALF*2*k);
+  if(my>=0)moon();
 }
 
 /* ---------- golden puck: its own power-ups, won no other way ---------- */
@@ -590,6 +634,7 @@ addEventListener('keydown',e=>{if(editingNames&&e.key==='Escape'){e.preventDefau
 addEventListener('resize',()=>{fitNames();if(!victory.hidden)resizeConfetti()});
 tap('full',fullScreen);
 tap('blackoutPreview',previewBlackout);
+tap('swapMode',()=>{if(editingNames)return;setNextPlayer(!nextPlayerOn);notice('Next Player: '+(nextPlayerOn?'ON':'OFF'))});
 addEventListener('keydown',e=>{if(!editingNames&&!['INPUT','TEXTAREA'].includes(e.target?.tagName)&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==='b')previewBlackout()});
 
 /* ---------- snow ---------- */
@@ -833,7 +878,7 @@ function buildScene(){
   screw(c,500,E+16);screw(c,500,Y-16);
   buildWood();
   for(const[x,y]of[[8,8],[992,8],[8,592],[992,592]])screw(c,x,y);
-  buildSprites();buildDarkScene();
+  buildSprites();buildPlanets();buildDarkScene();
 }
 /* The original logo is a low-opacity transparent watermark. Recolour its alpha
    mask (never its bounding rectangle), increasing opacity for dark ice only. */
@@ -986,7 +1031,8 @@ function puck(p){                                   // drawn in screen space fro
   const fall=landing(p);if(!fall)return;
   const drop=1+(1-fall)*(1-fall)*1.3;            // large and faint high up, settling onto the ice
   const args=[x-half*k*drop,y-half*k*drop-(p.held?5:0),half*2*k*drop,half*2*k*drop];
-  if(darkness<1){g.save();g.globalAlpha=(1-darkness)*fall;g.drawImage(sprites[p.gold?2:p.s],...args);g.restore()}
+  if(event?.space){g.save();g.globalAlpha=fall;drawPlanet(p,x,y-(p.held?5:0),k*drop);g.restore()}
+  else if(darkness<1){g.save();g.globalAlpha=(1-darkness)*fall;g.drawImage(sprites[p.gold?2:p.s],...args);g.restore()}
   if(darkness>0){g.save();g.globalAlpha=darkness;g.drawImage(neonSprites[p.gold?2:p.s],...args);g.restore()}
   const spin=p.spinReady||(p.fireUntil>performance.now()?p.spinSign:0);
   if(spin){const now=performance.now(),cy=y-(p.held?5:0),phase=now*.012*spin;
@@ -1066,7 +1112,7 @@ function draw(){
   g.save();g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cv.width,cv.height);g.drawImage(scene,0,0);if(darkness>0){g.globalAlpha=darkness;g.drawImage(darkScene,0,0)}g.restore();
   g.save();g.setTransform(S,0,0,S,0,0);if(event?.space)drawSpace();drawWalls();snow();g.globalAlpha=1-darkness*.88;drawDrift();g.restore();
   band(0);band(1);
-  g.save();g.setTransform(S,0,0,S,0,0);pucks.forEach(p=>{if(Q.tracks)track(p);else p.px=undefined;trail(p)});fireTrail();posts();pucks.forEach(puck);if(event?.space)drawRings();drawShields();g.restore();
+  g.save();g.setTransform(S,0,0,S,0,0);pucks.forEach(p=>{if(Q.tracks)track(p);else p.px=undefined;trail(p)});fireTrail();posts();pucks.forEach(puck);drawShields();g.restore();
   holds.forEach(guide);
   g.save();g.setTransform(S,0,0,S,0,0);drawFlakes();drawSparks();g.restore();
   if(slip){g.fillStyle='rgba(0,220,255,.13)';rr(L,T,R-L,B-T,9);g.fill()}
